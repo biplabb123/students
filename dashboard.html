@@ -1,0 +1,305 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Student Profile Dashboard</title>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <style>
+    /* Reset & base styles */
+    body {
+      font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+      background: #F5F6FA;
+      margin: 0;
+      padding: 0;
+      display: flex;
+      justify-content: center;
+      min-height: 100vh;
+      color: #333;
+    }
+    .container {
+      max-width: 900px;
+      width: 90%;
+      background: white;
+      margin: 40px 0;
+      padding: 30px 40px;
+      border-radius: 12px;
+      box-shadow: 0 5px 15px rgb(0 0 0 / 0.1);
+    }
+    h1 {
+      color: #4a4fcf;
+      margin-bottom: 30px;
+      text-align: center;
+    }
+    .profile {
+      display: flex;
+      gap: 40px;
+      align-items: center;
+      flex-wrap: wrap;
+    }
+    .profile-image-wrapper {
+      width: 160px;
+      height: 160px;
+      border-radius: 100%;
+      overflow: hidden;
+      box-shadow: 0 4px 15px rgb(74 79 207 / 0.4);
+      cursor: pointer;
+      position: relative;
+      border: 3px solid #5a4fcf;
+      transition: box-shadow 0.3s ease;
+    }
+    .profile-image-wrapper:hover {
+      box-shadow: 0 6px 25px rgb(74 79 207 / 0.7);
+    }
+    .profile-image-wrapper img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: block;
+    }
+    .upload-label {
+      position: absolute;
+      bottom: 0;
+      width: 100%;
+      font-size: 14px;
+      background: rgba(0, 0, 0, 0.5);
+      color: white;
+      text-align: center;
+      padding: 6px 0;
+      user-select: none;
+      border-bottom-left-radius: 12px;
+      border-bottom-right-radius: 12px;
+      pointer-events: none;
+    }
+    input[type="file"] {
+      display: none;
+    }
+    .profile-details {
+      flex: 1 1 300px;
+    }
+    .detail-row {
+      margin-bottom: 15px;
+      font-size: 18px;
+    }
+    .detail-label {
+      font-weight: 600;
+      color: #555;
+    }
+    .logout-button {
+      margin-top: 40px;
+      padding: 14px 18px;
+      font-size: 18px;
+      background: #E83E8C;
+      border: none;
+      color: white;
+      border-radius: 10px;
+      cursor: pointer;
+      display: block;
+      width: 220px;
+      margin-left: auto;
+      transition: background 0.3s ease;
+    }
+    .logout-button:hover {
+      background: #c72d6d;
+    }
+    #message {
+      margin-top: 20px;
+      text-align: center;
+      font-weight: 600;
+      color: #e83e8c;
+    }
+  </style>
+</head>
+<body>
+  <div class="container" role="main" aria-live="polite">
+    <h1>Student Profile Dashboard</h1>
+
+    <div class="profile">
+      <div class="profile-image-wrapper" tabindex="0" role="button" aria-label="Upload profile picture">
+        <img src="" alt="Profile Picture" id="profileImage" />
+        <div class="upload-label">Upload Picture</div>
+        <input type="file" accept="image/*" id="uploadInput" aria-hidden="true" />
+      </div>
+
+      <div class="profile-details" aria-live="polite" aria-atomic="true">
+        <div class="detail-row" id="nameRow"><span class="detail-label">Name: </span><span id="nameValue"></span></div>
+        <div class="detail-row" id="emailRow"><span class="detail-label">Email: </span><span id="emailValue"></span></div>
+        <div class="detail-row" id="rollRow"><span class="detail-label">Roll No: </span><span id="rollValue"></span></div>
+        <div class="detail-row" id="semesterRow"><span class="detail-label">Semester: </span><span id="semesterValue"></span></div>
+      </div>
+    </div>
+
+    <button id="logoutBtn" class="logout-button" aria-label="Logout">Logout</button>
+
+    <div id="message" role="alert" aria-live="assertive"></div>
+  </div>
+
+  <script>
+    // Initialize Supabase client
+    const supabaseUrl = 'YOUR_SUPABASE_URL'; // Replace with your Supabase URL
+    const supabaseAnonKey = 'YOUR_SUPABASE_ANON_KEY'; // Replace with your anon/public API key
+    const supabaseClient = supabase.createClient(supabaseUrl, supabaseAnonKey);
+
+    // Elements
+    const profileImage = document.getElementById('profileImage');
+    const uploadInput = document.getElementById('uploadInput');
+    const messageDiv = document.getElementById('message');
+    const logoutBtn = document.getElementById('logoutBtn');
+
+    const nameValue = document.getElementById('nameValue');
+    const emailValue = document.getElementById('emailValue');
+    const rollValue = document.getElementById('rollValue');
+    const semesterValue = document.getElementById('semesterValue');
+
+    // Show messages utility
+    async function showMessage(msg, isError = true) {
+      if (!msg) {
+        messageDiv.textContent = '';
+        messageDiv.style.color = '';
+        return;
+      }
+      messageDiv.textContent = msg;
+      messageDiv.style.color = isError ? "#e83e8c" : "#2dce89";
+    }
+
+    // Load current authenticated user and profile
+    async function loadProfile() {
+      showMessage('Loading profile...', false);
+
+      const { data: { user }, error: userError } = await supabaseClient.auth.getUser();
+      if (userError || !user) {
+        alert('No user detected. Please log in.');
+        window.location.href = 'login.html'; // Adjust to your login page path
+        return;
+      }
+
+      const userId = user.id;
+
+      // Fetch student profile by user_id
+      const { data, error } = await supabaseClient
+        .from('students')
+        .select('name, email, roll_no, semester, profile_image_path')
+        .eq('user_id', userId)
+        .single();
+
+      if (error || !data) {
+        showMessage('Failed to load profile: ' + (error?.message ?? 'No data found'));
+        return;
+      }
+
+      nameValue.textContent = data.name;
+      emailValue.textContent = data.email;
+      rollValue.textContent = data.roll_no;
+      semesterValue.textContent = data.semester;
+
+      if (data.profile_image_path) {
+        // Get public URL from Supabase Storage
+        const { data: { publicUrl } , error: urlErr } = supabaseClient
+          .storage.from('avatars').getPublicUrl(data.profile_image_path);
+        if(urlErr) {
+          console.warn('Error getting public URL:', urlErr);
+          profileImage.src = defaultAvatar(data.name);
+        } else {
+          profileImage.src = publicUrl;
+          profileImage.alt = `${data.name}'s Profile Picture`;
+        }
+      } else {
+        profileImage.src = defaultAvatar(data.name);
+        profileImage.alt = 'Default avatar';
+      }
+
+      showMessage('');
+    }
+
+    // Generate default avatar URL using ui-avatars.com
+    function defaultAvatar(name) {
+      return 'https://ui-avatars.com/api/?name=' + encodeURIComponent(name) + '&background=5A4FCF&color=fff&size=160';
+    }
+
+    // Upload profile picture handler
+    async function uploadProfileImage(file) {
+      if (!file) return;
+      showMessage('Uploading image...', false);
+
+      try {
+        const fileExt = file.name.split('.').pop();
+        const { data: { user }, error: userError } = await supabaseClient.auth.getUser();
+        if (userError || !user) {
+          showMessage('User not logged in. Please login again.');
+          return;
+        }
+
+        const filePath = `${user.id}/avatar.${fileExt}`;
+
+        // Upload file to Supabase Storage bucket 'avatars'
+        const { data: uploadData, error: uploadError } = await supabaseClient
+          .storage
+          .from('avatars')
+          .upload(filePath, file, { upsert: true });
+
+        if (uploadError) {
+          showMessage('Upload failed: ' + uploadError.message);
+          return;
+        }
+
+        // Update profile_image_path column for user in DB
+        const { error: updateError } = await supabaseClient.from('students')
+          .update({ profile_image_path: filePath })
+          .eq('user_id', user.id);
+
+        if (updateError) {
+          showMessage('Failed to update profile image path: ' + updateError.message);
+          return;
+        }
+
+        // Refresh image preview with cache buster
+        const { data: { publicUrl } } = supabaseClient.storage.from('avatars').getPublicUrl(filePath);
+        profileImage.src = publicUrl + "?t=" + new Date().getTime();  
+        showMessage('Profile image updated successfully!', false);
+
+      } catch (error) {
+        showMessage('Unexpected error: ' + error.message);
+      }
+    }
+
+    // Event listeners
+    uploadInput.addEventListener('change', async (e) => {
+      const file = e.target.files[0];
+      if(!file) return;
+
+      // Validate file type & size
+      if(!file.type.startsWith('image/')) {
+        alert('Please upload a valid image file.');
+        return;
+      }
+      if(file.size > 5 * 1024 * 1024) { // 5MB limit
+        alert('Image is too large. Max 5MB.');
+        return;
+      }
+
+      await uploadProfileImage(file);
+      uploadInput.value = ''; // Reset input
+    });
+
+    // Clicking on the picture triggers file input
+    document.querySelector('.profile-image-wrapper').addEventListener('click', () => {
+      uploadInput.click();
+    });
+    document.querySelector('.profile-image-wrapper').addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' || e.key === ' ') {
+        e.preventDefault();
+        uploadInput.click();
+      }
+    });
+
+    // Logout button
+    logoutBtn.addEventListener('click', async () => {
+      await supabaseClient.auth.signOut();
+      window.location.href = 'login.html'; // Adjust as needed
+    });
+
+    // Initial load
+    loadProfile();
+  </script>
+</body>
+</html>
